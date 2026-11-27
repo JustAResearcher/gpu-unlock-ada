@@ -1,15 +1,19 @@
 # RTX 4070 Laptop / AD106M: bounded Windows Secure Boot result
 
-**Latest status, 2026-11-02:** the installed v0.8.4 permanent-default entry
-completed a normal Windows Restart without manual boot selection, reached READY
-and started Windows in the same boot. Fresh numerical checks passed at accelerated
-rates, with Secure Boot and HVCI enabled and healthy desktop controls. ON remains
-saved and v0.8.4 remains first in the permanent order. This follows its successful
-manual and one-time automatic boots. All three recorded zero FWSEC pending-status
-observations, so the new waiting path remains unexercised on hardware. The two
-preceding v0.8.3 automatic failures remain documented. This completed default boot
-does not establish long-term reliability, an intermittent fix or genuine sleep
-recovery.
+**Latest status, 2026-11-27:** a Windows update replaced the pinned Microsoft
+`bootmgfw.efi` loader and updated Secure Boot `db` (retaining the v0.8.4 image
+hash), causing the local v0.8.4 guard to refuse unlocking while keeping ordinary
+Windows bootable at stock rates. A minimal private v0.8.5 rebuild updated only
+the pinned loader identity and internal version path while keeping runtime GPU,
+FWSEC, payload, selector, reset and handoff code byte-identical to v0.8.4, and
+was authorized via one exact image-hash addition to `db`. Its first manual boot
+showed READY and same-boot Windows handoff, then measured stock-like roughly five
+minutes later after NVIDIA runtime power management had been restored two days
+earlier; after re-applying `EnableRuntimePowerManagement = 0`, a second manual
+v0.8.5 boot measured accelerated rates across all five numerical checks. Local
+controls were updated to v0.8.5 with ON saved and v0.8.5 first. A v0.8.5
+permanent-default Restart, a physical v0.8.5 OFF boot, hardware FWSEC pending
+waits and genuine sleep recovery remain unexercised or unqualified.
 
 One ASUS TUF Gaming A15 FA507XI with an RTX 4070 Laptop 8 GB (`10de:2860`,
 AD106M) completed a locally developed preboot transaction, started the stock
@@ -431,6 +435,65 @@ default-start reliability, repair of the intermittent failure, or recovery after
 sleep or a GPU power reset. Genuine sleep recovery remains unimplemented. The
 earlier failed attempts, lower retained measurements and OFF-reuse limits are
 unchanged; no additional physical v0.8.4 OFF test is claimed.
+
+### Windows loader update and private v0.8.5 follow-up, 2026-11-27
+
+A November Windows update replaced the Microsoft Windows Boot Manager
+(`bootmgfw.efi`) on the system partition and updated the Secure Boot `db`
+variable (adding Windows UEFI CA 2023 certificates while preserving existing
+keys and the prior v0.8.4 image hash). Because both the local control script and
+the preboot EFI wrapper pin the exact byte size and hash of `bootmgfw.efi`, the
+existing v0.8.4 guard refused to enable unlock and left normal Windows available
+at stock rates (`FP16 45.2`, `BF16 47.0`, `TF32 23.1`, `FP8 E4M3 91.9` TFLOP/s).
+
+After confirming the updated `bootmgfw.efi` carried a valid Microsoft Windows
+signature and matched Windows' own servicing copy, a minimal private v0.8.5
+build updated only the pinned Windows loader size/hash and internal version path
+while keeping all runtime GPU, FWSEC, payload, selector, reset and handoff code
+byte-identical to v0.8.4. All host and verification suites passed (25,716,035
+host checks, 2,408 startup assertions, 179 platform checks, 102 PowerShell
+assertions, 111 Python tests, and PE/source/schema checks). Local Secure Boot
+comparison confirmed `PK`, `KEK` and `dbx` stayed unchanged, all prior `db`
+entries were preserved, and exactly the new v0.8.5 image hash was added to `db`.
+
+Two manually selected v0.8.5 startups were observed on AC power with the
+unchanged signed NVIDIA `621.01` driver, Secure Boot enabled and HVCI active:
+
+1. **First v0.8.5 manual boot (NVIDIA RTD3 active):** the preboot capture
+   completed firmware preparation, payload, selectors, reset and verified
+   cleanup (`handoff_ready` true, zero FWSEC pending observations) and started
+   Windows in the same boot. Because `EnableRuntimePowerManagement = 0` had been
+   restored away two days earlier to its default absent state, a Status check
+   roughly five minutes after boot measured stock-like rates with no recorded
+   sleep or display-recovery event.
+2. **Second v0.8.5 manual boot (`EnableRuntimePowerManagement = 0` re-applied):**
+   after re-applying the reversible NVIDIA-only registry setting (`0`) with a
+   fresh backup, a second manual v0.8.5 boot measured accelerated dense-GEMM
+   rates immediately after sign-in (`AC -> AC`). All five finite-output and
+   sampled numerical checks passed in both sessions:
+
+| Format | Manual v0.8.5 after ~5m idle (RTD3 default), TFLOP/s | Manual v0.8.5 (`EnableRuntimePowerManagement = 0`), TFLOP/s |
+|---|---:|---:|
+| FP16 | 46.73 | 69.38 |
+| BF16 | 46.97 | 83.38 |
+| TF32 | 23.11 | 40.39 |
+| FP8 E4M3 | 93.76 | 141.00 |
+| FP32 control | 13.071 | 13.222 |
+
+Local controls were subsequently updated to target v0.8.5, saving ON and placing
+the v0.8.5 entry first while retaining original Windows Boot Manager and saving
+prior unlock entries OFF. Live v0.8.5 OFF and ON mode write/readback passed,
+and all Secure Boot variables and boot files remained unchanged. A subsequent
+desktop status check on the installed v0.8.5 control set displayed startup
+program `v0.8.5`, saved `ON`, automatic unlock entry first (`Yes`), and Secure
+Boot enabled while measuring accelerated dense-GEMM rates (`FP16 67.62`,
+`BF16 84.82`, `TF32 38.12`, `FP8 E4M3 141.79`, `FP32 control 13.222` TFLOP/s,
+`AC -> AC`). No
+separate post-measurement desktop health confirmation was recorded for v0.8.5,
+and a permanent-default v0.8.5 Restart, physical v0.8.5 full-power OFF boot,
+hardware FWSEC pending-wait exercise and genuine sleep recovery remain
+outstanding. Future Windows updates to `bootmgfw.efi` will trigger the same
+fail-closed loader guard until the updated loader is reviewed and re-pinned.
 
 ### Earlier observations
 
