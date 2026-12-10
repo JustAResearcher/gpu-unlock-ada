@@ -4,7 +4,11 @@
 
 No BAR mapping, register write, firmware upload, reset, CUDA context or kernel.
 Allocates only temporary RM client/device/subdevice handles, closed on exit.
-Requires one GPU with the specified UUID to avoid device-instance ambiguity.
+Selects the listed GPU whose UUID matches exactly; the nvidia-smi index of
+that row opens the matching /dev/nvidiaN node instead of a hardcoded nvidia0,
+so a mismatch fails loudly instead of silently reporting another card's rates.
+On some multi-GPU hosts the RM ctrl getter may still refuse the non-primary
+device (NV_ERR_INSUFFICIENT_PERMISSIONS 0x1b); that is an explicit error.
 ABI: NVIDIA open-gpu-kernel-modules 610.43.03, ctrl2080gr.h and cl0080.h.
 """
 import argparse
@@ -60,15 +64,19 @@ def call_ioctl(fd, number, structure, ioctl):
 
 def gpu_identity():
     result = subprocess.run(
-        ["nvidia-smi", "--query-gpu=uuid,name,pci.bus_id,driver_version,power.limit,clocks.gr,clocks.mem",
+        ["nvidia-smi", "--query-gpu=uuid,name,pci.bus_id,driver_version,power.limit,clocks.gr,clocks.mem,index",
          "--format=csv,noheader,nounits"], check=True, capture_output=True, text=True, timeout=8)
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
 def read_rates(expected_uuid, ioctl=None):
-    identity = gpu_identity()
-    if len(identity) != 1 or identity[0].split(",", 1)[0].strip() != expected_uuid:
+    identity = [line for line in gpu_identity()
+                if line.split(",", 1)[0].strip() == expected_uuid]
+    if len(identity) != 1:
         raise RuntimeError("expected one GPU with the exact supplied UUID")
+    # the trailing nvidia-smi index selects the matching /dev/nvidiaN node
+    fields = [field.strip() for field in identity[0].split(",")]
+    device_node = f"/dev/nvidia{fields[-1]}" if len(fields) == 8 and fields[-1].isdigit() else "/dev/nvidia0"
     if ioctl is None:
         import fcntl
         ioctl = fcntl.ioctl
@@ -77,7 +85,7 @@ def read_rates(expected_uuid, ioctl=None):
         open_flags = os.O_RDWR | getattr(os, "O_CLOEXEC", 0)
         ctl = os.open("/dev/nvidiactl", open_flags)
         descriptors.append(ctl)
-        descriptors.append(os.open("/dev/nvidia0", open_flags))
+        descriptors.append(os.open(device_node, open_flags))
 
         def allocate(root, parent, cls, params=None):
             request = Alloc(root=root, parent=parent, cls=cls,
@@ -98,7 +106,7 @@ def read_rates(expected_uuid, ioctl=None):
         values = {name: getattr(rates, name) for name in RATE_FIELDS}
         if any(value > 6 for value in values.values()):
             raise RuntimeError("driver returned an unknown issue-rate encoding")
-        return {"gpu": identity[0], "command": f"0x{GET_SM_RATES:x}",
+        return {"gpu": identity[0], "device_node": device_node, "command": f"0x{GET_SM_RATES:x}",
                 "rates": values, "meaning": "0=full; 1=half; 2=quarter; higher values are further reductions",
                 "hardware_changes": False}
     finally:
