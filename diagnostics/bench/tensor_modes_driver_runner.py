@@ -51,8 +51,10 @@ def main():
         ["nvidia-smi", "--query-gpu=uuid,name,pci.bus_id,driver_version,power.limit",
          "--format=csv,noheader,nounits"], check=True, capture_output=True, text=True, timeout=15,
     ).stdout.strip()
-    fields = [field.strip() for field in gpu.split(",")]
-    assert len(fields) == 5 and fields[0] == args.expect_uuid, gpu
+    rows = [row for row in gpu.splitlines() if row.split(",", 1)[0].strip() == args.expect_uuid]
+    assert len(rows) == 1, gpu
+    fields = [field.strip() for field in rows[0].split(",")]
+    assert len(fields) == 5, gpu
     limit = power_limit(fields[4])
     if args.expect_power_limit is None:
         assert limit is None, gpu
