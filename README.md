@@ -99,6 +99,9 @@ are retained, along with the newer GA103/GA106 device list. Upstream reported
 RTX 3090 success; this branch does not revalidate every legacy board.
 GA107 RTX 3050 6GB (`10de:2584`) uses the same GA102 Booter path and was
 unlocked on one card ([2584 report](docs/ga107-2584-report.md)).
+Two GeForce RTX 3090 (`10de:2204`) were revalidated on this branch — kernel
+6.1, NVIDIA 620.70.10, both cards unlocked in one BMC cold-boot transaction
+([report](docs/ga102-2204-report.md)).
 
 ### Experimental Ada targets
 
