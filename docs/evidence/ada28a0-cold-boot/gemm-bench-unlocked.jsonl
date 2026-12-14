@@ -1,0 +1,4 @@
+{"mode":"FP16/FP32","n":1024,"warmups":10,"iterations":20,"reps":5,"times_ms":[0.07787520,0.07792640,0.07777280,0.07791360,0.07797120],"median_TF_s":27.562372,"best_TF_s":27.612270,"cells_checked":1048576,"failures":0}
+{"mode":"BF16/FP32","n":1024,"warmups":10,"iterations":20,"reps":5,"times_ms":[0.07797760,0.07787520,0.07797760,0.07782400,0.07792640],"median_TF_s":27.557846,"best_TF_s":27.594104,"cells_checked":1048576,"failures":0}
+{"mode":"FP16/FP32","n":4096,"warmups":10,"iterations":20,"reps":5,"times_ms":[4.01279984,3.48175354,3.21290245,3.21571846,3.12304649],"median_TF_s":42.739735,"best_TF_s":44.007975,"cells_checked":16777216,"failures":0}
+{"mode":"BF16/FP32","n":4096,"warmups":10,"iterations":20,"reps":5,"times_ms":[3.13871365,3.13489113,3.05710087,3.14833927,3.15852795],"median_TF_s":43.788306,"best_TF_s":44.957284,"cells_checked":16777216,"failures":0}

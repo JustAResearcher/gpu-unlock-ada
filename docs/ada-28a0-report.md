@@ -110,10 +110,64 @@ outputs.
 
 ## Limitations
 
-- One card, one transaction, warm entry state; no cold-boot reproduction.
-- No same-card stock instruction-rate run; the rate evidence is the module's
-  same-boot selector/readout transition and the RM getter.
-- The exact-power-cap assertion of the runner was bypassed for this Max-Q
-  board (no enforced limit is exposed).
+- The first card has no same-card stock run; the second card (MSI Cyborg 15
+  A12VF below) provides a matched same-card, same-binary stock/unlocked pair
+  from true cold boots.
+- Both Max-Q boards expose no enforced power limit (`[N/A]`).
 - Other AD107 IDs (desktop `10de:2882` variants, other mobile bins) and other
   Ada chips are not covered by this report.
+
+## Second-card matched cold-boot reproduction (MSI Cyborg 15 A12VF)
+
+On December 13–14, 2026, a second RTX 4060 Laptop GPU (`10de:28a0`, AD107,
+8 GB, VBIOS `95.07.16.00.E6`, 65 W default / 75 W max) in an **MSI Cyborg 15
+A12VF** completed the transaction from a **true cold boot** on Linux Mint 22.3,
+kernel `6.17.0-42-generic`, before stock NVIDIA driver `620.73.04`, paired with
+a **matched stock cold-boot baseline** (`gpu_unlock.targets=none
+gpu_unlock.ad107_experimental=0`) using the exact same SHA-256-verified
+binaries.
+
+The [cold-boot evidence directory](evidence/ada28a0-cold-boot/README.md) holds
+the sanitized kernel excerpt, matched stock/unlocked RM rate readbacks,
+instruction-rate outputs, bit-exact cuBLAS validations, GEMM results, and
+`SHA256SUMS`.
+
+Key cold-boot checks:
+
+- **Cold entry state:** `entry: plm=0xffffff8f ss0=0x0 ss1=0x0 wpr2_hi=0x0`,
+  `AD102 before-firmware: readout1=0x410080 fields=0 0 2 0 0 2 0 2 0 valid=1 full=0`.
+- **Payload & selectors:** marker `0x67b00001` (`marker_ok=1`), `debug=0xda550000`,
+  `SS0=0x88888888` (`matched=1`), `SS1=0x8` (`matched=1`),
+  `AD102 selectors-applied: readout1=0x0 fields=0 0 0 0 0 0 0 0 0 valid=1 full=1`.
+- **Post-FLR handoff:** `post-FLR GFW result: error=0`, `WPR2=1ffffe00:00000000`,
+  `SS0=88888888 SS1=00000008`, `AD102 post-FLR: full=1`, `gpu_unlock: unlocked`,
+  followed by clean `nvidia-drm` initialization and zero `NVRM: Xid` errors
+  before or after workloads.
+- **RM getter (`tools/read_sm_rates.py`):**
+  - Stock boot: `fmla32=1`, `imla2=1`, `imla4=1` (half-rate); all other fields `0`.
+  - Unlocked boot: every field (`fmla16`, `fmla32`, `imla0`–`imla4`, `dp`, `ffma`) = `0` (full).
+
+### Matched stock vs. unlocked throughput (same card, same binaries)
+
+| Benchmark | Stock | Unlocked | Speedup |
+|---|---:|---:|---:|
+| `tensor_modes` `f16_f32` (best, 0 mismatches) | 24.92 Top/s | **48.39 Top/s** | **1.94× (+94.2%)** |
+| `tensor_modes` `tf32` (best, 0 mismatches) | 12.46 Top/s | **24.62 Top/s** | **1.98× (+97.6%)** |
+| `tensor_modes` `u4_s32` control (best, 0 mismatches) | 198.29 Top/s | **196.65 Top/s** | 0.99× (unchanged) |
+| cuBLAS `gemm_bench` FP16/FP32 1024³ (median) | 14.88 TF/s | **27.56 TF/s** | **1.85× (+85.2%)** |
+| cuBLAS `gemm_bench` BF16/FP32 1024³ (median) | 14.89 TF/s | **27.56 TF/s** | **1.85× (+85.1%)** |
+| cuBLAS `gemm_bench` FP16/FP32 4096³ (median) | 23.60 TF/s | **42.74 TF/s** | **1.81× (+81.1%)** |
+| cuBLAS `gemm_bench` BF16/FP32 4096³ (median) | 23.52 TF/s | **43.79 TF/s** | **1.86× (+86.2%)** |
+| `validate_gemm` (6 seeded FP16/BF16 cases) | `failures=0, max_abs=0` | `failures=0, max_abs=0` | Bit-exact |
+
+*(8192³ cuBLAS GEMM OOMs on this 8 GB card with an active desktop session. A
+second unlocked cold boot on the same card measured `f16_f32` 49.58 Top/s,
+`tf32` 24.91 Top/s, and `u4_s32` 198.35 Top/s.)*
+
+### Note on Debian/Ubuntu/Mint `initramfs-tools`
+
+On this Linux Mint 22.3 host, the packaged drop-in
+`/usr/share/initramfs-tools/modules.d/gpu-unlock.conf` was not honoured ahead
+of `nvidia` entries already present in `/etc/initramfs-tools/modules`, causing
+`gpu_unlock: unlock failed (-16)` (`-EBUSY`) until `gpu_unlock` was placed
+before `nvidia` in `/etc/initramfs-tools/modules` and initramfs was rebuilt.
