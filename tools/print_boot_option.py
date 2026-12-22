@@ -58,8 +58,20 @@ def main() -> int:
         print(options)
         print()
     if len(found) > 1:
+        addresses = [address for address, _ in found]
+        combined = "gpu_unlock.targets=" + ",".join(addresses)
+        flags = []
+        for _, device in found:
+            flag = TARGETS[device][1]
+            if flag and flag not in flags:
+                flags.append(flag)
+        for flag in flags:
+            combined += f" gpu_unlock.{flag}=1"
+        print("All supported cards found on this host, combined:")
+        print(combined)
+        print()
         print("Choose one exact card for the first cold test; cards that each passed alone "
-              "can then be listed together, comma-separated.")
+              "can then be listed together, comma-separated, as printed above.")
     return 0
 
 

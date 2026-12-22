@@ -165,7 +165,7 @@ named by their exact PCI address in `gpu_unlock.targets=`, alone or in a
 comma-separated list, and `targets=all` never selects them. All of them use the RTX 4090's pinned
 AD102-family firmware and payload. Results come from one or a few cards per ID;
 other boards, memory configurations and laptop models remain unverified.
-`tools/print_boot_option.py` prints the exact option for any card listed here.
+`tools/print_boot_option.py` prints the exact option for any card listed here, and a combined multi-card option on hosts with several supported cards.
 
 | PCI ID | Card | Die | Opt-in | Tested | Details |
 |---|---|---|---|---|---|

@@ -30,3 +30,26 @@ class AD104BootOptionTests(unittest.TestCase):
         lines = output.getvalue().splitlines()
         self.assertIn("RTX 4070 (experimental) at 0000:01:00.0 [10de:2786]:", lines)
         self.assertIn("gpu_unlock.targets=0000:01:00.0 gpu_unlock.ad104_experimental=1", lines)
+
+    def test_prints_the_combined_multi_card_option(self):
+        result = subprocess.CompletedProcess(
+            [], 0, "0000:01:00.0 VGA [10de:2684]\n0000:41:00.0 VGA [10de:2684]\n")
+        output = io.StringIO()
+        with mock.patch.object(boot.subprocess, "run", return_value=result), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(boot.main(), 0)
+        lines = output.getvalue().splitlines()
+        self.assertIn("gpu_unlock.targets=0000:01:00.0,0000:41:00.0", lines)
+
+    def test_combined_option_lists_each_experimental_flag_once(self):
+        result = subprocess.CompletedProcess(
+            [], 0, "0000:01:00.0 VGA [10de:2702]\n0000:41:00.0 VGA [10de:2705]\n")
+        output = io.StringIO()
+        with mock.patch.object(boot.subprocess, "run", return_value=result), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(boot.main(), 0)
+        lines = output.getvalue().splitlines()
+        combined = next(line for line in lines
+                        if line.startswith("gpu_unlock.targets=0000:01:00.0,0000:41:00.0"))
+        self.assertEqual(
+            combined, "gpu_unlock.targets=0000:01:00.0,0000:41:00.0 gpu_unlock.ad103_experimental=1")
