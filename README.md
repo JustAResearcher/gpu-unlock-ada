@@ -2,6 +2,9 @@
 
 New to this project? Start with the [copy-paste Quick Start](QUICKSTART.md).
 
+Maintained by the team behind [Common Foundry](https://commonfoundry.ai), a GPU
+proof-of-work chain. Built on work by [Zagitta, TOTORONG and others](#development-and-credits).
+
 This Linux kernel module enables the SM speed-select override before the stock
 NVIDIA driver starts. RTX 4090 (`10de:2684`, AD102) support has demonstrated
 approximately **2× FP16 and BF16 tensor throughput with FP32 accumulation**:
@@ -10,6 +13,53 @@ approximately **2× FP16 and BF16 tensor throughput with FP32 accumulation**:
 |---|---:|---:|
 | FP16 → FP32 accumulate | 165.6 TF/s | 331.6 TF/s |
 | BF16 → FP32 accumulate | 165.5 TF/s | 330.6 TF/s |
+
+## What owners measured
+
+Each row is one owner's card, stock and then unlocked. The FP16 and FP8 columns
+are raw tensor issue rates with FP32 accumulation. The last column is a full
+8192³ FP16 matrix multiply, which is closer to real work. All figures are TF/s.
+
+| Card | FP16 rate | FP8 rate | FP16 matrix multiply | Report |
+|---|---:|---:|---:|---|
+| RTX 4060 Ti 8 GB | not reported | not reported | 43.4 → 73.9 (+70%)* | [#80](https://github.com/JustAResearcher/gpu-unlock-ada/issues/80) |
+| RTX 4060 Ti 16 GB | 47.4 → 94.8 | 94.7 → 188.8 | 47.4 → 67.0 (+41%) | [#75](https://github.com/JustAResearcher/gpu-unlock-ada/issues/75) |
+| RTX 4070 SUPER | not reported | not reported | 69.0 → 122.8 (+78%)* | [#146](https://github.com/JustAResearcher/gpu-unlock-ada/issues/146) |
+| RTX 4070 Ti | 82.3 → 164.5 | 162.0 → 325.9 | 79.3 → 146.1 (+84%) | [#77](https://github.com/JustAResearcher/gpu-unlock-ada/issues/77) |
+| RTX 4070 Ti SUPER | 92.2 → 184.3 | 184.2 → 367.0 | 87.8 → 158.6 (+81%) | [#163](https://github.com/JustAResearcher/gpu-unlock-ada/issues/163) |
+| RTX 4080 SUPER | 112.8 → 225.1 | 224.2 → 446.8 | 113.3 → 209.4 (+85%) | [#100](https://github.com/JustAResearcher/gpu-unlock-ada/issues/100) |
+| RTX 4090 Laptop | 89.1 → 177.6 | 177.1 → 353.5 | 77.0 → 115.1 (+49%) | [#76](https://github.com/JustAResearcher/gpu-unlock-ada/issues/76) |
+| RTX 4090 | 163.2 → 326.4 | 326.5 → 648.9 | 170.8 → 191.8 (+12%) | [#111](https://github.com/JustAResearcher/gpu-unlock-ada/issues/111) |
+
+\* #80 measured through PyTorch and #146 does not name its test tool. The other
+rows are cuBLAS tests.
+
+The gain in an application depends on how much of it is FP16, BF16, TF32 or FP8
+matrix math, and on the power limit:
+
+- A BF16 transformer training step ran **1.40×** faster on an RTX 4070 Ti SUPER
+  ([#163](https://github.com/JustAResearcher/gpu-unlock-ada/issues/163)) and
+  **1.08×** faster on a power-capped RTX 4090
+  ([#111](https://github.com/JustAResearcher/gpu-unlock-ada/issues/111)).
+- A Q4 model in llama.cpp did not get faster
+  ([#163](https://github.com/JustAResearcher/gpu-unlock-ada/issues/163)).
+
+## FP8 also doubles
+
+Every card in the table with an FP8 figure reached about 2× its stock FP8 issue
+rate. In a full matrix multiply, the gain depends on the kernel:
+
+| FP8 (E4M3) matrix multiply, 8192³ | Stock | Unlocked | Gain |
+|---|---:|---:|---:|
+| CUTLASS fast accumulation, RTX 4070 Ti SUPER, 240 W | 158.54 TF/s | 309.08 TF/s | 1.95× |
+| PyTorch `_scaled_mm`, RTX 4070 Ti SUPER, 285 W ([#163](https://github.com/JustAResearcher/gpu-unlock-ada/issues/163)) | 168.46 TF/s | 228.80 TF/s | 1.36× |
+
+The CUTLASS run used the same binary and power cap in both states, with ±1 input
+matrices. Its source, timings and checks are in the
+[v1.1.1 release](https://github.com/JustAResearcher/gpu-unlock-ada/releases/tag/v1.1.1).
+FP8 detail and slower kernels are covered [below](#fp8-measurements-in-detail).
+
+## Validation runs
 
 The override survived PCIe Function Level Reset (FLR), stock NVIDIA `615.78.08`
 initialization and CUDA benchmarks. INT8, `dp4a` and scalar FP32 stayed near their
@@ -50,30 +100,38 @@ A second matched instruction benchmark found **TF32/FP32 47.49 → 94.51 TF/s**
 (1.99×), with its FP16/FP32 control also near 2×. Unsigned INT4/INT32 stayed
 at approximately **754.8 TOP/s** in both states. These are register-resident
 issue rates, not application GEMM or inference speedups.
-A matched, verified E4M3 FP8/FP32 CUTLASS GEMM measured **59.326 TF/s stock →
-59.495 TF/s unlocked** on this card, a 0.3% difference. That kernel reaches only
-about 17% of this card's FP8 peak, so it cannot resolve an issue-rate change.
-Other measurements do put FP8 in the affected group: an 8192³ E4M3 GEMM on a
-Windows RTX 4080 SUPER measured **199.4 → 310.4 TF/s (+55.7%)** and
-**199.4 → 298.7 TF/s (+49.8%)** in two runs (see
-[goldlionren/gpu-unlock-4080s](https://github.com/Goldlionren/gpu-unlock-4080s);
-its author flags FP8 variance and keeps FP8 out of that repo's own pass/fail
-gate), and register-resident E4M3 probes read **603.1 TF/s** unlocked on the
-modified 48 GB RTX 4090 (see [that evidence directory](docs/evidence/rtx4090-48g-modded/README.md))
-and **165.45 → 323.95 TF/s (1.96×)** on a Windows RTX 4070 Ti SUPER (see
-[A-XIANGQAQ/rtx4070tis-ad103-tensor-unlock](https://github.com/A-XIANGQAQ/rtx4070tis-ad103-tensor-unlock)).
-The 4090 figure is 91% of its 660.6 TF/s full FP8 rate; NVIDIA rates a stock
-RTX 4090 at 330.3 TF/s for FP8 with FP32 accumulate and 660.6 with FP16
-accumulate.
-So FP8 does move at the issue-rate level; a matched AD103 pair is 1.96×. At a
-fixed power limit the application GEMM stays below that: an
-unlocked RTX 4090 peaked at 346 W against 313 W stock and spent both MMA and
-GEMM passes under SW Power Cap (see
-[the 610.57.04 evidence](docs/evidence/rtx4090-610.57.04/README.md)).
 This is one card; the unlock succeeded on two cold boots and two ordinary
 warm reboots, the last from a persistent EFI default. Throughput was measured
 on the first cold boot. See the [2705 canary report](docs/ada-2705-report.md)
 and its [sanitized raw benchmark output](docs/evidence/ada2705/README.md).
+
+### FP8 measurements in detail
+
+A slower CUTLASS kernel, using staged accumulation, showed almost no change on
+the RTX 4070 Ti SUPER: **59.326 → 59.495 TF/s**, or 0.3%. It reaches only about
+17% of the card's FP8 peak, so it cannot show a change in the issue rate.
+
+Other measurements agree with the owner reports above:
+
+- An 8192³ E4M3 GEMM on a Windows RTX 4080 SUPER measured
+  **199.4 → 310.4 TF/s (+55.7%)** and **199.4 → 298.7 TF/s (+49.8%)** in two
+  runs. See [goldlionren/gpu-unlock-4080s](https://github.com/Goldlionren/gpu-unlock-4080s);
+  its author flags FP8 variance and keeps FP8 out of that repo's own pass/fail
+  gate.
+- A register-resident E4M3 probe on a Windows RTX 4070 Ti SUPER measured
+  **165.45 → 323.95 TF/s (1.96×)**. See
+  [A-XIANGQAQ/rtx4070tis-ad103-tensor-unlock](https://github.com/A-XIANGQAQ/rtx4070tis-ad103-tensor-unlock).
+- The same kind of probe read **603.1 TF/s** unlocked on the modified 48 GB
+  RTX 4090. See [that evidence directory](docs/evidence/rtx4090-48g-modded/README.md).
+  That is 91% of its 660.6 TF/s full FP8 rate; NVIDIA rates a stock RTX 4090 at
+  330.3 TF/s for FP8 with FP32 accumulate and 660.6 with FP16 accumulate.
+
+At a fixed power limit an application GEMM can stay below 2×: an unlocked
+RTX 4090 peaked at 346 W against 313 W stock and spent both MMA and GEMM passes
+under SW Power Cap. See
+[the 610.57.04 evidence](docs/evidence/rtx4090-610.57.04/README.md).
+
+### Payload source
 
 The AD102 payload and its debug-booter analysis come from
 **[TOTORONG/AD103_win_unlocker](https://huggingface.co/TOTORONG/AD103_win_unlocker)**.
